@@ -18,6 +18,7 @@ jobs:
           python-version: "3.12"
       - name: Build & verify VSIX
         run: |
+          mkdir -p dist
           VERSION=$(node -p "require('./package.json').version")
           npx --yes @vscode/vsce package --no-dependencies --out "dist/vnuchoke-themes-${VERSION}.vsix"
           node scripts/verify.mjs
