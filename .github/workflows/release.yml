@@ -1,0 +1,97 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version_check.outputs.version }}
+      has_vsce_pat: ${{ steps.check_secrets.outputs.has_vsce_pat }}
+      has_ovsx_token: ${{ steps.check_secrets.outputs.has_ovsx_token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: check_secrets
+        name: Check optional marketplace secrets
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          OVSX_TOKEN: ${{ secrets.OVSX_TOKEN }}
+        run: |
+          if [ -n "$VSCE_PAT" ]; then
+            echo "has_vsce_pat=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_vsce_pat=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$OVSX_TOKEN" ]; then
+            echo "has_ovsx_token=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_ovsx_token=false" >> "$GITHUB_OUTPUT"
+          fi
+      - id: version_check
+        name: Verify version consistency
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG_VERSION="${GITHUB_REF_NAME#v}"
+            if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+              echo "Tag version ($TAG_VERSION) does not match package.json ($PKG_VERSION)"
+              exit 1
+            fi
+          fi
+          echo "VERSION=$PKG_VERSION" >> "$GITHUB_ENV"
+          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
+      - name: Build & verify VSIX
+        run: |
+          mkdir -p dist
+          npx --yes @vscode/vsce package --no-dependencies --out "dist/vnuchoke-themes-${VERSION}.vsix"
+          node scripts/verify.mjs
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.vsix
+
+  publish-vscode-marketplace:
+    needs: build-and-release
+    if: startsWith(github.ref, 'refs/tags/v') && needs.build-and-release.outputs.has_vsce_pat == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Publish to Visual Studio Marketplace
+        run: npx --yes @vscode/vsce publish --no-dependencies -p "$VSCE_PAT"
+
+  publish-openvsx:
+    needs: build-and-release
+    if: startsWith(github.ref, 'refs/tags/v') && needs.build-and-release.outputs.has_ovsx_token == 'true'
+    runs-on: ubuntu-latest
+    env:
+      OVSX_TOKEN: ${{ secrets.OVSX_TOKEN }}
+      VERSION: ${{ needs.build-and-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Package & publish to Open VSX
+        run: |
+          mkdir -p dist
+          npx --yes @vscode/vsce package --no-dependencies --out "dist/vnuchoke-themes-${VERSION}.vsix"
+          npx --yes ovsx publish "dist/vnuchoke-themes-${VERSION}.vsix" -p "$OVSX_TOKEN"

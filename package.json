@@ -1,0 +1,40 @@
+{
+  "name": "vnuchoke-themes",
+  "displayName": "Vnuchoke Themes",
+  "description": "Personal collection of color themes for Visual Studio Code.",
+  "version": "1.0.0",
+  "publisher": "vnuchoke",
+  "license": "MIT",
+  "icon": "icon.png",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Vnuchoke/vscode-themes"
+  },
+  "categories": [
+    "Themes"
+  ],
+  "keywords": [
+    "theme",
+    "themes",
+    "dark",
+    "primer",
+    "color-theme"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "verify": "node scripts/verify.mjs",
+    "install:local": "code --install-extension dist/vnuchoke-themes-1.0.0.vsix --force --do-not-sync"
+  },
+  "contributes": {
+    "themes": [
+      {
+        "label": "Primer Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/primer-dark-color-theme.json"
+      }
+    ]
+  }
+}
